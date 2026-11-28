@@ -150,14 +150,18 @@ emails, and the preview login wall (or Shareable Links).
 The user does these steps; walk them through each one:
 
 1. **Pick a domain** (or a subdomain of one they own).
-2. **Create the Clerk production instance.** In the Clerk dashboard: switch to
-   *Production* → create the instance (cloning dev settings is fine) → add the
-   domain → add the DNS records it lists → wait until it verifies → *Deploy
-   certificates*. On Cloudflare, set the records to "DNS only".
-3. **Recreate the Convex integration** in the production instance: either
-   the Convex integration or a JWT template named exactly `convex`
-   (integrations don't copy from dev). Note the issuer, which is usually
-   `https://clerk.<domain>`.
+2. **Create the Clerk production instance.** Easiest: run `clerk deploy` in
+   a terminal. It's an interactive wizard, so the agent can't run it. It
+   creates the instance, asks for the domain and lists the DNS records. The
+   dashboard route also works: switch to *Production* → create the instance
+   (cloning dev settings is fine) → add the domain → add the DNS records it
+   lists → wait until it verifies → *Deploy certificates*. On Cloudflare, set
+   the records to "DNS only". The agent checks progress with
+   `clerk deploy status --mode agent` (it exits 0 once DNS and OAuth are done).
+3. **The Convex JWT template.** The agent can recreate it with the CLI once
+   the instance exists (`clerk api /jwt_templates --instance prod`). Copy it
+   from `clerk api /jwt_templates --instance dev`, keeping the name exactly
+   `convex`. The issuer is usually `https://clerk.<domain>`.
 4. **Add OAuth credentials** for each social provider in use (e.g. a Google
    Cloud OAuth client).
 5. **Hand over the keys.** The publishable key (`pk_live_`) is public; the
@@ -206,3 +210,22 @@ without touching `main`. Then make the promotion offer.
 
 Ask what's in the existing production Convex database before planning the
 release. It may hold demo data to wipe, or real data to keep.
+
+**Stored Clerk user ids break at the switch.** The production instance
+issues new user ids, so any row that stores a development `identity.subject`
+(e.g. `members.clerk_user_id`) now points at an account that no longer
+exists. If the app falls back to an email match only for unlinked rows,
+those people are locked out. Before releasing, add a one-off internal
+mutation that dry-runs by default and does one of two things:
+
+- **relink:** clear the stored ids so everyone re-links by email
+- **fresh:** delete the demo people and their data, keeping reference data
+  such as catalogs
+
+Order the cutover like this:
+
+1. set the prod issuer (the old site stops authenticating from here)
+2. set the `pk_live_` key
+3. merge, so the new site goes live
+4. run the mutation. Running it earlier lets old-site sessions re-link to
+   development ids.
