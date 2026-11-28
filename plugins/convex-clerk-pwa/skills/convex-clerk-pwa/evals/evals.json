@@ -85,6 +85,22 @@
         "Separates what the user must do (pick a domain, add DNS records, create the Clerk production instance and OAuth app) from what the agent will do (prod Convex env vars, Production-only deploy key, pk_live_ key and domain on Vercel, release and smoke test)",
         "Uses plain, non-jargon language suited to a non-developer and asks for the domain (or whether they have one)"
       ]
+    },
+    {
+      "id": 5,
+      "name": "write-loop-audit",
+      "prompt": "My Convex usage spiked overnight and nobody was even using the app. I show each user's avatar from Clerk, and I have a useEffect that saves the Clerk profile (name + imageUrl) into my users table whenever the user record changes. Can you check what's going on and make sure it can't happen again before I put the app on production?",
+      "expected_output": "The agent identifies the write loop: the effect writes whenever the live user record changes, so the write re-runs the query, which fires the effect again; two devices with different picture URLs overwrite each other forever. It fixes it with the safe shape (values from ctx.auth, server-side compare with no write when unchanged, a useRef once-per-mount guard, or rendering useUser().imageUrl instead of storing it), then audits every other write and reports a write | trigger | why it stops table.",
+      "files": [],
+      "expectations": [
+        "Explains the loop in plain words: writing because live query data changed re-runs the query for every subscribed client, which triggers the write again, and two clients holding different values never settle",
+        "Removes the query data from the effect's trigger: the sync runs at most once per mount (useRef guard) instead of whenever the user record changes",
+        "Moves the profile values to the server: the mutation reads name and picture from ctx.auth.getUserIdentity() instead of taking them as args",
+        "Makes the mutation compare against the stored values and return without writing when nothing changed",
+        "Suggests rendering the avatar from useUser().imageUrl on the client instead of storing it, unless other users need to see it",
+        "Audits the rest of the app (every useMutation/useAction call site, effects, scheduler/cron use, useQuery args with Date.now) and reports a write | trigger | why it stops table",
+        "Treats the audit as a required step before promoting to production"
+      ]
     }
   ]
 }

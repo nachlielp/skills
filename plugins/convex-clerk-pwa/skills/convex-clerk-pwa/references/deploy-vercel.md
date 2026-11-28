@@ -60,6 +60,10 @@ opening the release PR:
    previous client anyway (see `references/convex-patterns.md`). Deploying
    after the merge leaves the new frontend calling functions that don't
    exist yet.
+4. If the release adds a `useMutation`/`useAction` call, a `useEffect`, or
+   scheduled work, rerun the write-loop audit in
+   `references/convex-patterns.md` §4 on the release diff:
+   `git diff origin/main origin/dev -- src convex | grep -nE "^\+.*(useMutation|useAction|useEffect|scheduler\.run|cronJobs)"`.
 
 ## Automated production smoke test
 

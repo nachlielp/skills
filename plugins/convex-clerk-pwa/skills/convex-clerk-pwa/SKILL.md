@@ -159,7 +159,8 @@ every function, an index for every query pattern (never `.filter()` on a full
 table scan).
 
 Read `references/convex-patterns.md` before changing a schema or validator,
-writing a delete/undo, or adding a by-id query:
+writing a delete/undo, adding a by-id query, or writing anything without a
+user action:
 - Installed PWAs run the previous bundle against the new functions, so every
   backend change must work with the old client too: new fields optional,
   retired values still accepted, and functions removed a release after
@@ -167,7 +168,15 @@ writing a delete/undo, or adding a by-id query:
 - An undo must restore a denormalized `last_*` field on the parent, even
   when no children are left.
 - A by-id read returns `null` for a missing record or someone else's, and is
-  tested for both the owner and a stranger. Start `convex/schema.ts` from
+  tested for both the owner and a stranger.
+- Data arriving never triggers a write. Writes come from user actions. An
+  automatic write, such as a first-sign-in sync, is limited to once per
+  mount by a `useRef` guard, takes its values from `ctx.auth`, and writes
+  nothing when the stored value is already the same. Otherwise two clients
+  with different values overwrite each other forever and use up the Convex
+  quota.
+
+Start `convex/schema.ts` from
 `assets/templates/convex/schema.ts`, which includes the `push_subscriptions`
 table the push module needs.
 
@@ -312,11 +321,15 @@ checklist. The explanation always covers:
 - **Afterwards, every change goes `dev` → `main`.**
 
 The release itself:
-1. Set the prod Convex env vars and a Production-only deploy key.
-2. Set the `pk_live_` key and the domain on Vercel.
-3. Merge `dev` → `main`, and confirm the build log shows the production
+1. Run the write-loop audit in `references/convex-patterns.md` §4. Show
+   the user its *write | trigger | why it stops* table. A loop on
+   production uses up the Convex quota while nobody is watching. Fix any
+   row whose only stop is "the data stops changing" before going on.
+2. Set the prod Convex env vars and a Production-only deploy key.
+3. Set the `pk_live_` key and the domain on Vercel.
+4. Merge `dev` → `main`, and confirm the build log shows the production
    deployment.
-4. Run the signed-out smoke test, `node <skill-dir>/scripts/prod-smoke.mjs
+5. Run the signed-out smoke test, `node <skill-dir>/scripts/prod-smoke.mjs
    --url https://<domain> --old <previous entry bundle> --convex <prod-name>
    --marker "<new copy>"`. It checks:
    - that the new code shipped, including lazy-loaded chunks and CSS

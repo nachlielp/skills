@@ -83,9 +83,15 @@ if (identity === null) throw new Error("Not authenticated");
 ```
 
 Store app-side user records keyed by `identity.subject` (a `v.string()`
-column named e.g. `clerk_user_id`, with an index). A common pattern is an
-`users.upsertFromClerk` mutation called once from a `useEffect` after
-`Authenticated` mounts, which inserts-or-patches the profile fields.
+column named e.g. `clerk_user_id`, with an index). To store profile fields,
+call a `users.upsertFromClerk` mutation after `Authenticated` mounts. Take
+the values from `ctx.auth`, not from mutation args, and write only when they
+differ from what's stored. Guard the client call with a `useRef` so it runs
+once per mount. Never re-run it because a query result changed: two
+devices with different profile values (say, picture URLs) would then
+overwrite each other forever. The full rule and the safe shape are in
+`convex-patterns.md` §4. Prefer rendering `useUser().imageUrl` on the client
+over copying the picture into Convex at all.
 
 ## Pitfalls
 

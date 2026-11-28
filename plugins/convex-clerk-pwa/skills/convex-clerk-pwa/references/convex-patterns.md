@@ -1,8 +1,9 @@
 # Convex patterns for an installed PWA
 
-Three backend rules that come from running this stack in production. Read
-this before changing a schema, a validator, a delete/undo path, or a query
-that fetches one document by id.
+Four backend rules that come from running this stack in production. Read
+this before changing a schema, a validator, a delete/undo path, a query
+that fetches one document by id, or any code that writes without a user
+action (section 4).
 
 ## 1. Every backend change must work with the previous client
 
@@ -113,3 +114,95 @@ test("returns the workout to its owner and null to anyone else", async () => {
 For date-dependent logic ("due today", "last 7 days"), pin the clock with
 `vi.useFakeTimers(); vi.setSystemTime(...)` in `beforeEach`, and restore it
 in `afterEach`.
+
+## 4. No write loops: data arriving never triggers a write
+
+Convex queries are live. When code writes because a query result changed,
+the write re-runs that query for every subscribed client, the new result
+fires the code again, and the app is in a loop. With two clients that hold
+different values it never settles. A real case: two devices each synced
+the Clerk profile picture into Convex from a `useEffect` on the user
+record. Their picture URLs differed, so each overwrite woke the other
+device, which wrote its own URL back. It ran unattended in open tabs until
+the Convex usage quota was gone. Each round costs a mutation plus a query
+re-run and the bandwidth to push the result to every connected client.
+
+**Rules:**
+
+1. **A user action triggers every write**: `onClick`, `onSubmit`, or a
+   confirm button. Never trigger one from render, or from a `useEffect`
+   whose dependencies include query data. Never write on each keystroke:
+   save on confirm or on blur.
+2. **An automatic write must converge.** The one-time kind (link an account
+   on first sign-in, store a profile) needs all three of these:
+   - **A trigger the write itself turns off.** For example, `!linked` is
+     no longer true after linking. A change in the data never qualifies.
+     Guard it with a `useRef`, so it runs at most once per mount even if
+     the server keeps the condition true.
+   - **Server-side compare.** The mutation reads the stored value and
+     returns without writing when nothing changed. A patch that writes the
+     same value still re-runs every subscribed query.
+   - **One source per field.** Take the values from `ctx.auth`
+     (`identity.name`, `identity.pictureUrl`), never from mutation args.
+     Then two clients can't send different versions of the same field.
+     Better still, don't copy volatile Clerk fields at all: render
+     `useUser().imageUrl` on the client, and store a picture only if other
+     users must see it.
+3. **No self-sustaining server work.** A mutation that calls
+   `ctx.scheduler.runAfter` on itself needs a stop condition and a maximum
+   number of rounds. A cron must return early when there is nothing to do.
+4. **Query args must stay stable.** Never pass `Date.now()`, `Math.random()`,
+   or a fresh id as a `useQuery` arg: each render opens a new subscription,
+   and the result causes another render. Round the time on the server, or
+   pass a value that only changes on a timer, such as the current day.
+
+The safe shape for a one-time sync:
+
+```tsx
+// Client: runs once per mount while the account isn't linked.
+const linkAccount = useMutation(api.users.linkAccount);
+const tried = React.useRef(false);
+React.useEffect(() => {
+  if (tried.current || session?.status !== "member" || session.linked) return;
+  tried.current = true;
+  linkAccount().catch((err) => console.error("linkAccount failed:", err));
+}, [session, linkAccount]);
+```
+
+```ts
+// Server: values come from the token, and nothing is written when nothing changed.
+export const linkAccount = mutation({
+  args: {},
+  returns: v.null(),
+  handler: async (ctx) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) return null;
+    const user = await findUser(ctx, identity);
+    if (!user) return null;
+    const next = { clerk_user_id: identity.subject, name: identity.name ?? user.name };
+    if (user.clerk_user_id === next.clerk_user_id && user.name === next.name) return null;
+    await ctx.db.patch(user._id, next);
+    return null;
+  },
+});
+```
+
+The email match in `findUser` must skip a row that is already linked to a
+different Clerk id. Otherwise two accounts with the same email take turns
+claiming the row.
+
+**Audit before every promotion and every dev → main release that adds a
+write:**
+
+```bash
+grep -rnE "useMutation|useAction" src           # every client write
+grep -rnE "useEffect|useLayoutEffect" src       # code that runs on data/render
+grep -rnE "scheduler\.run|cronJobs|runMutation" convex --exclude-dir=_generated
+grep -rnE "useQuery\([^)]*(Date\.now|Math\.random)" src
+```
+
+For each mutation call site, find what triggers it. Report a table to the
+user: *write | what triggers it | why it stops*. Every row's trigger must be
+a user action, or a one-time write that meets all three conditions in
+rule 2. A row whose answer to "why it stops" is "the data stops changing" is
+a loop, so fix it before the release.
