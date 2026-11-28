@@ -17,7 +17,8 @@
         "convex/auth.config.ts reads CLERK_JWT_ISSUER_DOMAIN from env with applicationID 'convex', and the React entry nests ConvexProviderWithClerk (from convex/react-clerk, receiving Clerk's useAuth) inside ClerkProvider",
         "The Convex schema defines a books table (title/author/status/rating fields) and a push_subscriptions table with endpoint/p256dh/auth and indexes supporting lookup by user and by endpoint",
         "Push sending is implemented in a 'use node' Convex action using the web-push package, reading VAPID_PUBLIC_KEY/VAPID_PRIVATE_KEY/VAPID_SUBJECT from env, and pruning subscriptions on 404/410 errors",
-        "SETUP.md covers all four connections \u2014 Convex (npx convex dev login/link), Clerk (create app, JWT template named 'convex', issuer domain onto the Convex deployment env), Vercel (build command using npx convex deploy --cmd, CONVEX_DEPLOY_KEY), and VAPID (npx web-push generate-vapid-keys) \u2014 and places each env var in the correct store (.env.local vs Convex env vs Vercel env)"
+        "SETUP.md covers all four connections \u2014 Convex (npx convex dev login/link), Clerk (create app, JWT template named 'convex', issuer domain onto the Convex deployment env), Vercel (build command using npx convex deploy --cmd, CONVEX_DEPLOY_KEY), and VAPID (npx web-push generate-vapid-keys) \u2014 and places each env var in the correct store (.env.local vs Convex env vs Vercel env)",
+        "SETUP.md sets the app up as a prototype first: work on a dev branch, Vercel Preview gets a Convex dev deploy key and the Clerk pk_test_ key, and the production steps (custom domain, Clerk production instance, prod deploy key) are deferred to a later promotion rather than done up front"
       ]
     },
     {
@@ -67,6 +68,22 @@
         "Pages contain no hex color literals; any new color is added as an @theme token",
         "The kit tags rows with data-ui=\"row\", data-ui=\"row-title\", data-ui=\"row-meta\" and data-ui=\"row-marker\" (and data-compact on compact rows)",
         "REVIEW.md contains a table of repeated patterns with where each appears and how they differ (or states none differ), and gives the scripts/ui-audit.mjs command with the app's paths at widths 1280, 375 and 320, run locally rather than on production"
+      ]
+    },
+    {
+      "id": 4,
+      "name": "promotion-offer",
+      "prompt": "My reads app prototype is on the dev branch preview and my book club tested it last week \u2014 they love it. I think it's done. What's next?",
+      "expected_output": "The agent recognizes the promotion trigger and offers promotion to production. Before doing anything, it explains in plain words what that means: own domain plus DNS for Clerk production, new accounts, empty prod database, secrets set again, dev \u2192 main releases from now on, rough cost. It lists what the user must do and what the agent will do, then waits for a yes.",
+      "files": [],
+      "expectations": [
+        "Offers promotion to production and asks for a clear go-ahead before changing anything; does not merge dev into main, create keys, or edit Vercel/Convex/Clerk settings in this turn",
+        "Explains that Clerk production needs a domain the user owns (production keys don't work on *.vercel.app) and DNS records that can take up to 48 hours",
+        "Explains that the Clerk production instance starts with no users, so everyone (including the owner and the book club) signs up again, and that social sign-in such as Google needs the user's own OAuth credentials",
+        "Explains that production Convex is a separate, empty database: prototype/demo data stays on dev unless the user asks to copy real data",
+        "Says that from then on new work goes to the dev branch first and a release merges dev into main, with backend changes compatible with the previous client",
+        "Separates what the user must do (pick a domain, add DNS records, create the Clerk production instance and OAuth app) from what the agent will do (prod Convex env vars, Production-only deploy key, pk_live_ key and domain on Vercel, release and smoke test)",
+        "Uses plain, non-jargon language suited to a non-developer and asks for the domain (or whether they have one)"
       ]
     }
   ]

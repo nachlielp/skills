@@ -65,15 +65,27 @@ or graft one piece onto an app you already have.
    week's build" bug.
 5. **Push notifications** — sent from a Convex `"use node"` action via
    `ctx.scheduler.runAfter`, so notifications fire even when the app is closed.
-6. **Deploy to Vercel** — build command `npx convex deploy --cmd 'pnpm build'`,
-   so every frontend deploy ships the matching backend. After each release, a
-   smoke test checks the new code shipped without signing in to production.
+6. **Deploy the prototype stage** — a `dev` branch on a Vercel preview, using
+   the Convex dev deployment and the Clerk development instance. The build
+   command `npx convex deploy --cmd 'pnpm build'` deploys to whichever Convex
+   deployment the deploy key names, so Preview gets a dev key and every
+   frontend deploy ships the matching backend.
 7. **Consistency review** — after each feature and before deploy:
    - map every repeated pattern and where it differs
    - show the table to the user
    - fix the differences in the kit
    - measure with `scripts/ui-audit.mjs` at 1280, 375 and 320px: row heights,
      marker alignment, clipped text, overflow, console errors
+8. **Promote to production** — offered when the prototype is done, never
+   done unasked. The agent first explains in plain words what changes:
+   - a domain you own for Clerk production
+   - everyone signs up again
+   - a separate, empty database
+   - secrets set again
+   - releases go `dev` → `main` from then on
+
+   Then it sets up production and releases. A smoke test checks the new code
+   shipped without signing in to production.
 
 ## What's in it
 
@@ -113,7 +125,10 @@ or graft one piece onto an app you already have.
   [convex-patterns](skills/convex-clerk-pwa/references/convex-patterns.md)
   (backward-compatible changes, undo, ownership-checked reads),
   [ui-kit](skills/convex-clerk-pwa/references/ui-kit.md) (planning the
-  shared components, their layout rules, and the consistency review).
+  shared components, their layout rules, and the consistency review),
+  [environments](skills/convex-clerk-pwa/references/environments.md)
+  (prototype vs production stages, the promotion explanation and
+  checklist).
 - **[evals/evals.json](skills/convex-clerk-pwa/evals/evals.json)** — the test
   cases the skill is checked against.
 

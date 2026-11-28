@@ -20,7 +20,7 @@ environment stores, and each variable belongs in exactly one or two of them.
 |---|---|---|---|---|
 | `CONVEX_DEPLOYMENT` | ✓ (written by `convex dev`) | — | — | Convex CLI |
 | `VITE_CONVEX_URL` | ✓ (written by `convex dev`) | — | injected at build by `convex deploy --cmd` | frontend |
-| `CONVEX_DEPLOY_KEY` | — | — | ✓ | Vercel build step |
+| `CONVEX_DEPLOY_KEY` | — | — | ✓ (Preview: dev key; Production: prod key, at promotion) | Vercel build step |
 | `VITE_CLERK_PUBLISHABLE_KEY` | ✓ | — | ✓ | frontend (`ClerkProvider`) |
 | `CLERK_JWT_ISSUER_DOMAIN` | — | ✓ (dev AND prod deployment) | — | `convex/auth.config.ts` |
 | `VITE_VAPID_PUBLIC_KEY` | ✓ | — | ✓ | frontend (`pushManager.subscribe`) |
@@ -66,8 +66,9 @@ has never logged in on this machine.
    after `convex/auth.config.ts` is in place, `npx convex dev` logs no auth
    config errors.
 
-When the app moves to a production Clerk instance (custom domain), the
-issuer domain changes — update the Convex prod env var to match.
+Start with the development instance only. A production instance needs a
+domain the user owns, so it waits for promotion (`references/environments.md`).
+Its issuer is different, so set it on the Convex prod deployment then.
 
 ## Vercel
 
@@ -77,9 +78,11 @@ issuer domain changes — update the Convex prod env var to match.
 3. Link: `vercel link` in the project directory (or import the Git repo in
    the Vercel dashboard, which is the better long-term setup).
 4. Configure the build (dashboard → Project → Settings → Build & Development):
-   build command `npx convex deploy --cmd 'pnpm build'`. Then create a deploy
-   key in the Convex dashboard (Settings → Deploy keys, production) and add
-   it to Vercel env vars as `CONVEX_DEPLOY_KEY`.
+   build command `npx convex deploy --cmd 'pnpm build'`. Then create a
+   **dev** deploy key and add it to Vercel's *Preview* env as
+   `CONVEX_DEPLOY_KEY`, piping it so it's never printed (commands in
+   `references/environments.md`). The production key comes later, at
+   promotion.
 5. Add the other frontend env vars to Vercel: `VITE_CLERK_PUBLISHABLE_KEY`,
    `VITE_VAPID_PUBLIC_KEY`.
 6. Verify: `vercel whoami` succeeds and `.vercel/project.json` exists.

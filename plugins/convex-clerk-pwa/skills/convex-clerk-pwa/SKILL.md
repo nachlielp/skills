@@ -11,7 +11,10 @@ description: >-
   that all external services (Convex, Clerk, Vercel, VAPID keys) are connected
   — walking them through signup for any that are missing. Also use it to plan
   an app's shared UI kit before building screens, and for a consistency review
-  of repeated components (rows, tabs, chips, empty states) before a release.
+  of repeated components (rows, tabs, chips, empty states) before a release,
+  for setting up a dev/prototype stage (dev branch, Convex dev deployment,
+  Clerk development instance), and for promoting a prototype to production
+  (custom domain, Clerk production instance, Convex prod).
 ---
 
 # Convex + Clerk + Vercel PWA stack
@@ -39,6 +42,9 @@ stale-cache-after-deploy, subscription pruning).
 Work through the phases in order for a new app; jump straight to the relevant
 phase (and its reference file) when retrofitting one piece onto an existing
 app. Run Phase 7 at the end of any work that changed the UI, including retrofits.
+An app that already deploys `main` with Clerk development keys on a
+`*.vercel.app` address is still a prototype. Set up the dev stage (Phase 6)
+without touching `main`, then make the Phase 8 offer.
 
 ### Phase 0 — Preflight: verify access to every external service
 
@@ -59,7 +65,9 @@ env-var matrix explaining which variable lives where (`.env.local` vs Convex
 dashboard vs Vercel), are in `references/preflight.md`. Read it whenever any
 check fails or the user asks "what do I need to sign up for?".
 
-Services that need accounts: [Convex](https://convex.dev),
+The prototype stage needs only these accounts. Production adds a domain the
+user owns and a Clerk production instance, but only at Phase 8. Services
+that need accounts: [Convex](https://convex.dev),
 [Clerk](https://dashboard.clerk.com), [Vercel](https://vercel.com). VAPID keys
 need no account — generate them with `npx web-push generate-vapid-keys`.
 
@@ -223,26 +231,33 @@ sends via `web-push`). Key constraints baked into the templates:
   `ctx.scheduler.runAfter` — this is how notifications fire even when the app
   is closed.
 
-### Phase 6 — Deploy to Vercel
+### Phase 6 — Deploy the prototype stage (dev branch)
 
-Read `references/deploy-vercel.md`. The one non-obvious part: the Vercel build
-command is `npx convex deploy --cmd 'pnpm build'` (with `CONVEX_DEPLOY_KEY`
-set in Vercel env vars), so every frontend deploy pushes the matching Convex
-functions and injects the production `VITE_CONVEX_URL` at build time. After
-the first deploy, verify the update loop end-to-end: deploy a trivial change
-and confirm an already-open tab reloads itself within ~1 minute.
+Every app ships first as a **prototype**: a `dev` branch on a Vercel preview,
+using the Convex **dev** deployment and the Clerk **development** instance.
+Production comes later, and only when the user agrees (Phase 8). Read
+`references/environments.md` for the setup and the facts behind it, and
+`references/deploy-vercel.md` for the Vercel project settings.
 
-After every release, run the signed-out smoke test,
-`node <skill-dir>/scripts/prod-smoke.mjs --url https://<app> --old <previous
-entry bundle> --marker "<new copy>"`. It waits for the new bundle, then
-checks:
-- that the new code shipped, including lazy-loaded chunks and CSS,
-- that deep links serve the app,
-- console errors and failed requests,
-- that the service worker activates.
+- **One build command for both stages:**
+  `npx convex deploy --cmd 'pnpm build'`. It deploys to whichever Convex
+  deployment its `CONVEX_DEPLOY_KEY` names, and injects that deployment's
+  `VITE_CONVEX_URL` into the build.
+- **Preview gets a dev deploy key**, created with `npx convex deployment
+  token create … --deployment <dev-name>` and piped straight into `vercel env
+  add CONVEX_DEPLOY_KEY preview`, so it is never printed. Preview also gets
+  the `pk_test_` publishable key.
+- **Push `dev` and verify:**
+  - The build log says `Deploying code to deployment: [Development] <dev-name>`.
+  - The bundle contains the dev deployment's name. `vercel curl` gets past
+    the preview login wall.
+- **Share the branch URL.** For people without a Vercel account, use a
+  Shareable Link. Leave `main` at the initial scaffold until promotion.
 
-Never sign in on production to test. The reference also covers the
-dev → main release checks: whether Convex needs a deploy, and in what order.
+After the first deploy, verify the update loop end-to-end: deploy a trivial
+change and confirm an already-open tab reloads itself within about a
+minute. Signed-in testing with the test account is fine on the prototype
+stage. Never sign in on production to test.
 
 ### Phase 7 — Consistency review (after each feature, before deploy)
 
@@ -276,6 +291,41 @@ Follow the review in `references/ui-kit.md`:
 
 The review is done when the table is empty, or every remaining difference
 is one the user chose to keep, and the audit passes at all three widths.
+
+### Phase 8 — Promote to production (offer it, don't do it unasked)
+
+Offer promotion when:
+- the prototype meets the goal
+- the user says it's done or ready
+- the user wants real people to use it
+
+First explain, in plain words, what promotion means. Then wait for a clear
+yes. `references/environments.md` has the explanation template and the
+checklist. The explanation always covers:
+
+- **A domain the user owns.** Clerk production keys don't work on
+  `*.vercel.app`. The user adds DNS records, which can take up to 48 hours.
+- **New accounts.** The Clerk production instance starts with no users, and
+  social sign-in needs the user's own OAuth credentials.
+- **A separate, empty Convex production database.** Demo data stays behind.
+- **Secrets are set again for production.**
+- **Afterwards, every change goes `dev` → `main`.**
+
+The release itself:
+1. Set the prod Convex env vars and a Production-only deploy key.
+2. Set the `pk_live_` key and the domain on Vercel.
+3. Merge `dev` → `main`, and confirm the build log shows the production
+   deployment.
+4. Run the signed-out smoke test, `node <skill-dir>/scripts/prod-smoke.mjs
+   --url https://<domain> --old <previous entry bundle> --convex <prod-name>
+   --marker "<new copy>"`. It checks:
+   - that the new code shipped, including lazy-loaded chunks and CSS
+   - that deep links serve the app
+   - console errors and failed requests
+   - that the service worker activates
+
+Every later release follows the dev → main checks in
+`references/deploy-vercel.md`.
 
 ## Retrofitting onto an existing app
 

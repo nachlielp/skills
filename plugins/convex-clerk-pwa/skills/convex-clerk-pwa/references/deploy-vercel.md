@@ -5,28 +5,35 @@
 - Framework preset: Vite. Output directory: `dist`.
 - **Build command: `npx convex deploy --cmd 'pnpm build'`** — this is the
   load-bearing setting. It (1) pushes the `convex/` functions to the
-  production deployment, (2) injects the production `VITE_CONVEX_URL` into
-  the frontend build, and (3) only then builds the frontend. Frontend and
+  deployment its `CONVEX_DEPLOY_KEY` names, (2) injects that deployment's
+  `VITE_CONVEX_URL` into the frontend build, and (3) only then builds the
+  frontend. Frontend and
   backend therefore can never skew: the deployed bundle always talks to the
   matching function version.
-- Connect the Git repo so pushes to the production branch auto-deploy;
-  every other branch gets a preview URL (previews still point at the
-  production Convex deployment unless you configure preview deploy keys —
-  fine for a personal app, worth knowing).
+- Connect the Git repo so pushes to the production branch (`main`)
+  auto-deploy, and every other branch gets a preview URL. A preview build
+  with no `CONVEX_DEPLOY_KEY` for Preview **fails**; it doesn't fall back
+  to production. Preview gets a Convex **dev** deploy key, so `dev` is the
+  prototype stage (see `references/environments.md`).
 
 ## Vercel environment variables
 
-| Var | Value |
-|---|---|
-| `CONVEX_DEPLOY_KEY` | Convex dashboard → Settings → Deploy keys → generate (production) |
-| `VITE_CLERK_PUBLISHABLE_KEY` | from Clerk dashboard (prod instance key when you have one) |
-| `VITE_VAPID_PUBLIC_KEY` | same public key as in `.env.local` |
+| Var | Preview (prototype) | Production (after promotion) |
+|---|---|---|
+| `CONVEX_DEPLOY_KEY` | dev deploy key: `npx convex deployment token create vercel-preview --deployment <dev-name>` | prod deploy key: `npx convex deployment token create vercel-prod --prod` |
+| `VITE_CLERK_PUBLISHABLE_KEY` | `pk_test_` (development instance) | `pk_live_` (production instance) |
+| `VITE_VAPID_PUBLIC_KEY` | same public key as in `.env.local` | same |
+
+Pipe a new deploy key straight into `vercel env add … --sensitive`; never
+print it (the exact commands are in `references/environments.md`).
 
 (`VITE_CONVEX_URL` is *not* set manually — `convex deploy --cmd` provides it.)
 
 Server-side secrets (`VAPID_PRIVATE_KEY`, `CLERK_JWT_ISSUER_DOMAIN`, …) do
-NOT go in Vercel — they live in the Convex **production** deployment env:
-`npx convex env set --prod NAME value`.
+NOT go in Vercel. They live in each Convex deployment's own env:
+`npx convex env set NAME value` for dev, and `npx convex env set --prod
+NAME value` at promotion. The production `CLERK_JWT_ISSUER_DOMAIN` is the
+production Clerk instance's issuer, not the dev one.
 
 ## vercel.json
 
