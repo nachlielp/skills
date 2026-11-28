@@ -105,11 +105,20 @@ const errors = [];
 const failed = [];
 page.on("console", (m) => m.type() === "error" && errors.push(m.text().slice(0, 200)));
 page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
-page.on("requestfailed", (r) => failed.push(`${r.url().slice(0, 80)} ${r.failure()?.errorText}`));
-page.on("response", (r) => r.status() >= 400 && failed.push(`${r.status()} ${r.url().slice(0, 80)}`));
+// Clerk production instances run bot protection ("Clerk Protect"). It probes
+// odd ports on *.protect.clerk.com that hang or get aborted, so ignore those
+// requests, and don't wait for "networkidle", which then never comes.
+const ignored = (url) => /\.protect\.clerk\.com/.test(new URL(url).hostname);
+page.on("requestfailed", (r) =>
+  ignored(r.url()) || failed.push(`${r.url().slice(0, 80)} ${r.failure()?.errorText}`),
+);
+page.on("response", (r) =>
+  r.status() >= 400 && !ignored(r.url()) && failed.push(`${r.status()} ${r.url().slice(0, 80)}`),
+);
 
-await page.goto(URL_ + "/", { waitUntil: "networkidle" });
-await page.waitForTimeout(1500);
+await page.goto(URL_ + "/", { waitUntil: "load" });
+await page.waitForSelector("#root > *", { timeout: 15_000 }).catch(() => {});
+await page.waitForTimeout(3000);
 check("app rendered", (await page.locator("#root > *").count()) > 0);
 const expectText = one("expect-text");
 if (expectText)

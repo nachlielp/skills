@@ -147,26 +147,45 @@ emails, and the preview login wall (or Shareable Links).
 
 ## Promotion checklist (after the user says yes)
 
-The user does these steps; walk them through each one:
+The user does these steps, with the agent preparing everything around them:
 
 1. **Pick a domain** (or a subdomain of one they own).
-2. **Create the Clerk production instance.** Easiest: run `clerk deploy` in
-   a terminal. It's an interactive wizard, so the agent can't run it. It
-   creates the instance, asks for the domain and lists the DNS records. The
-   dashboard route also works: switch to *Production* → create the instance
-   (cloning dev settings is fine) → add the domain → add the DNS records it
-   lists → wait until it verifies → *Deploy certificates*. On Cloudflare, set
-   the records to "DNS only". The agent checks progress with
-   `clerk deploy status --mode agent` (it exits 0 once DNS and OAuth are done).
-3. **The Convex JWT template.** The agent can recreate it with the CLI once
-   the instance exists (`clerk api /jwt_templates --instance prod`). Copy it
-   from `clerk api /jwt_templates --instance dev`, keeping the name exactly
-   `convex`. The issuer is usually `https://clerk.<domain>`.
-4. **Add OAuth credentials** for each social provider in use (e.g. a Google
-   Cloud OAuth client).
-5. **Hand over the keys.** The publishable key (`pk_live_`) is public; the
-   secret key is only needed if the app calls Clerk's backend API. Collect
-   any secret with a secret prompt, never through chat.
+2. **Add the DNS records.** The agent creates the Clerk production instance
+   itself, the same API call `clerk deploy` makes (the wizard needs a
+   terminal, so the agent can't run it), and gets the records back:
+   ```bash
+   clerk api --platform /platform/applications/<app_id>/instances \
+     -d '{"domain":"<domain>","environment_type":"production","clone_instance_id":"<dev_ins_id>"}' --dry-run
+   # then again with --yes, saving the output to a private temp file. It holds
+   # the secret key, so read only .id, .publishable_key and
+   # .active_domain.dns_targets, then delete the file.
+   ```
+   That's 5 CNAMEs (`clerk.`, `accounts.`, `clkmail.`, `clk._domainkey.`,
+   `clk2._domainkey.`) plus a `_dmarc.` TXT record, and the Vercel CNAME
+   from `vercel domains verify <domain>`. Give the user one table with every
+   record. Many DNS panels (Squarespace, GoDaddy) want the host without the
+   root domain, e.g. `clerk.amb` for `clerk.amb.example.com`. On Cloudflare,
+   set them to "DNS only". Check the records yourself with
+   `dig +short CNAME <host> @<the domain's nameserver>`, then
+   `clerk deploy status --mode agent` until DNS, SSL and mail are all
+   `complete` (SSL follows DNS within minutes).
+   The clone copies the sign-in settings and the `convex` JWT template.
+   Check the template with `clerk api /jwt_templates --instance <prod_ins_id>`.
+   `--instance prod` fails until the repo is re-linked, so pass the instance id.
+3. **Google OAuth client** (or whichever providers dev uses; see
+   `clerk config pull --instance dev`). In Google Cloud: Google Auth Platform →
+   *Get started* (app name, External audience) → *Clients → Create client* →
+   Web application, origin `https://<domain>`, redirect URI
+   `https://clerk.<domain>/v1/oauth_callback` → *Audience → Publish app*.
+   The user may hand over the downloaded `client_secret_….json`. Read only
+   `.web.client_id`, the origins and the redirect URIs from it, and pipe the
+   secret straight into `clerk config patch --instance <prod_ins_id> --file`
+   (built with `jq` in a `umask 077` temp file). Don't print a `--dry-run`
+   of it, because the diff shows the secret.
+There's no key to hand over. The instance-creation response already holds
+the `pk_live_` publishable key, which is public. The app needs the secret key
+only if it calls Clerk's backend API. Collect any secret with a secret
+prompt, never through chat.
 
 The agent does these steps:
 
@@ -186,7 +205,16 @@ The agent does these steps:
 
    Preview keeps `pk_test_` and the dev deploy key.
 4. Add the domain to the Vercel project (`vercel domains add <domain>
-   <project>`) and give the user the DNS record Vercel asks for.
+   <project>`). Do this before step 2 of the user's part, so its CNAME goes
+   in the same table.
+   - **Move the old address.** Clerk production doesn't work on
+     `*.vercel.app`, so send the old production hostname to the new domain
+     with a `location.replace` at the top of `main.tsx`, guarded by the exact
+     hostname.
+   - **Don't use a Vercel redirect for this.** An installed PWA serves `/`
+     from its service-worker cache, so a server redirect never reaches it.
+     Redirecting `index.html` would also make the worker's precache, and so
+     its update, fail.
 5. Release: merge `dev` into `main` (see "Releasing through a dev → main
    flow" in `deploy-vercel.md`).
    - The production build log must show the **production** deployment.
