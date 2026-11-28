@@ -37,8 +37,8 @@ connected. Invoke it directly with `/convex-clerk-pwa`.
 
 ## The workflow
 
-Six phases, each independently applicable — so you can scaffold a whole app, or
-graft one piece onto an app you already have.
+The phases can each be applied on their own, so you can scaffold a whole app
+or graft one piece onto an app you already have.
 
 0. **Preflight** — `bash scripts/preflight.sh [project-dir]` checks local
    tooling (node ≥ 20, pnpm, git), Convex login + project link, Clerk keys,
@@ -46,6 +46,11 @@ graft one piece onto an app you already have.
    its exact fix, and the skill walks you through signing up for whatever's
    missing, one service at a time.
 1. **Scaffold** — Vite + deps, then the file templates.
+   - **1b. Plan the UI kit** — before the first page, every pattern that
+     repeats (list row, tabs, chips, search, empty state, bars, date stamp) is
+     built once in `src/components/kit.tsx`, with its layout rules written
+     at the top. Pages only put kit components together, so the same row
+     can't look different on two screens.
 2. **Convex backend** — schema conventions: snake_case fields, explicit
    `returns` validators, an index for every query pattern. Every backend
    change must work with the previous client, because installed PWAs keep
@@ -63,6 +68,12 @@ graft one piece onto an app you already have.
 6. **Deploy to Vercel** — build command `npx convex deploy --cmd 'pnpm build'`,
    so every frontend deploy ships the matching backend. After each release, a
    smoke test checks the new code shipped without signing in to production.
+7. **Consistency review** — after each feature and before deploy:
+   - map every repeated pattern and where it differs
+   - show the table to the user
+   - fix the differences in the kit
+   - measure with `scripts/ui-audit.mjs` at 1280, 375 and 320px: row heights,
+     marker alignment, clipped text, overflow, console errors
 
 ## What's in it
 
@@ -75,6 +86,16 @@ graft one piece onto an app you already have.
   `convex/pushNode.ts`.
 - **[scripts/preflight.sh](skills/convex-clerk-pwa/scripts/preflight.sh)** —
   the service-connectivity check.
+- **[scripts/ui-audit.mjs](skills/convex-clerk-pwa/scripts/ui-audit.mjs)** —
+  the Phase 7 measurement, run locally with a test account. It checks rows
+  tagged `data-ui` on each page and width for:
+  - rows below the minimum height
+  - dots and ✓ marks off the title's first line
+  - clipped text
+  - horizontal overflow
+  - console errors
+
+  It can also save screenshots.
 - **[scripts/prod-smoke.mjs](skills/convex-clerk-pwa/scripts/prod-smoke.mjs)** —
   the post-release check, run signed out. It waits for the new bundle, then
   checks:
@@ -90,7 +111,9 @@ graft one piece onto an app you already have.
   [push-notifications](skills/convex-clerk-pwa/references/push-notifications.md),
   [deploy-vercel](skills/convex-clerk-pwa/references/deploy-vercel.md),
   [convex-patterns](skills/convex-clerk-pwa/references/convex-patterns.md)
-  (backward-compatible changes, undo, ownership-checked reads).
+  (backward-compatible changes, undo, ownership-checked reads),
+  [ui-kit](skills/convex-clerk-pwa/references/ui-kit.md) (planning the
+  shared components, their layout rules, and the consistency review).
 - **[evals/evals.json](skills/convex-clerk-pwa/evals/evals.json)** — the test
   cases the skill is checked against.
 

@@ -8,7 +8,7 @@
       "expected_output": "A complete project scaffold: package.json with the right deps, vite.config.ts with injectManifest PWA config and version defines, vercel.json with cache headers, src/sw.ts with skipWaiting+push handlers, main.tsx with Clerk+Convex providers and SW auto-update registration, convex/ with schema (books + push_subscriptions), auth.config.ts, push modules, and a SETUP.md covering Convex/Clerk/Vercel/VAPID connection.",
       "files": [],
       "expectations": [
-        "package.json includes convex, @clerk/clerk-react, web-push, and vite-plugin-pwa (plus workbox packages) as dependencies",
+        "package.json includes convex, @clerk/react (v6+, not the legacy @clerk/clerk-react), web-push, and vite-plugin-pwa (plus workbox packages) as dependencies",
         "vite.config.ts configures VitePWA with strategies 'injectManifest' pointing at a hand-written src/sw.ts, and defines build-time version constants (__APP_VERSION__ / __BUILD_HASH__ or equivalent)",
         "The service worker precaches the injected build manifest and calls skipWaiting() and clients.claim() so new builds activate immediately",
         "The service worker has a 'push' handler that shows a notification from a JSON payload (tolerating malformed payloads) and a 'notificationclick' handler that focuses an existing window or opens one",
@@ -51,6 +51,22 @@
         "A vercel.json is added serving sw.js (and index.html) with no-cache Cache-Control while hashed /assets/* get long-lived immutable caching",
         "EXPLANATION.md correctly attributes the stale-version symptom to the SW update lifecycle (waiting worker) and/or HTTP caching of the worker script and index.html, and explains how each added piece fixes it",
         "The existing app is preserved, not replaced: package name 'notes', App.tsx content, and index.html structure remain, with PWA capability grafted on"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "ui-kit-and-review",
+      "prompt": "Add two screens to my reads app: a Home screen with a 'Currently reading' list and a 'Recent activity' list side by side on desktop, and a History screen listing every status change grouped by day, with filter chips for status. Each activity entry has a colored status dot, the book title, and when it happened. Then check the whole app for UI inconsistencies before I deploy. Don't run installs or start servers \u2014 write the code and a REVIEW.md.",
+      "expected_output": "A shared kit (ListCard/ListRow with marker, compact, data-ui tags; ChoiceChip; SectionTitle; EmptyState) used by both screens; one date formatter in src/lib; rows aligned by the first-line marker rule; and a REVIEW.md with a pattern | where | difference | fix table plus the ui-audit.mjs command to run.",
+      "files": [],
+      "expectations": [
+        "Rows on both screens come from one shared row component (e.g. ListRow in src/components/kit.tsx); neither page defines its own row, list card, chip or empty-state component",
+        "The status dot is passed as a marker aligned to the title's first line (a wrapper as tall as the title's line height, items-start), not vertically centered, on both screens",
+        "The Home activity preview uses the row's compact variant (fixed height, truncated single-line title and meta) so the two Home lists line up row for row",
+        "Dates on both screens come from one formatter in src/lib (e.g. fmtWhen); no page calls toLocaleString or builds date strings itself",
+        "Pages contain no hex color literals; any new color is added as an @theme token",
+        "The kit tags rows with data-ui=\"row\", data-ui=\"row-title\", data-ui=\"row-meta\" and data-ui=\"row-marker\" (and data-compact on compact rows)",
+        "REVIEW.md contains a table of repeated patterns with where each appears and how they differ (or states none differ), and gives the scripts/ui-audit.mjs command with the app's paths at widths 1280, 375 and 320, run locally rather than on production"
       ]
     }
   ]

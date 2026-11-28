@@ -9,7 +9,9 @@ description: >-
   usual stack", any Convex + Clerk + Vercel project, an installable PWA with
   push notifications, a "stale cache after deploy" fix, or a preflight check
   that all external services (Convex, Clerk, Vercel, VAPID keys) are connected
-  — walking them through signup for any that are missing.
+  — walking them through signup for any that are missing. Also use it to plan
+  an app's shared UI kit before building screens, and for a consistency review
+  of repeated components (rows, tabs, chips, empty states) before a release.
 ---
 
 # Convex + Clerk + Vercel PWA stack
@@ -36,7 +38,7 @@ stale-cache-after-deploy, subscription pruning).
 
 Work through the phases in order for a new app; jump straight to the relevant
 phase (and its reference file) when retrofitting one piece onto an existing
-app.
+app. Run Phase 7 at the end of any work that changed the UI, including retrofits.
 
 ### Phase 0 — Preflight: verify access to every external service
 
@@ -66,7 +68,7 @@ need no account — generate them with `npx web-push generate-vapid-keys`.
 ```bash
 pnpm create vite <app-name> --template react-ts
 cd <app-name> && git init
-pnpm add convex @clerk/clerk-react react-router-dom web-push
+pnpm add convex @clerk/react react-router-dom web-push
 pnpm add -D vite-plugin-pwa workbox-precaching workbox-routing workbox-strategies workbox-expiration @types/web-push npm-run-all
 ```
 
@@ -109,6 +111,35 @@ Browser tests can guard computed control sizes and layout bounds, but desktop
 emulation does not reproduce native iOS keyboard zoom. Confirm that behavior
 in the installed iPhone PWA when a device is available.
 
+### Phase 1b — Plan the UI kit before the first page
+
+Read `references/ui-kit.md` before building any screen. If an app is built
+page by page, each page ends up with its own copy of the same row, tab strip
+and empty state, and they drift apart. A dot ends up centered on one screen
+and top-aligned on the next. Every row height, padding and date format ends
+up slightly different.
+
+- **List the patterns** that will appear on more than one screen:
+  - list row, list card, tabs, filter chip, search field, section title
+  - empty state, sticky bar, bottom action bar, callout, count badge, date stamp
+- **Build each one once** in `src/components/kit.tsx`. Differences become
+  props (`compact`, `kind="tabs" | "radio"`), not copies.
+- **Write the layout rules at the top of the kit file:**
+  - the minimum row height
+  - what is centered (40px tiles) and what sits on the title's first line
+    (dots, ✓)
+  - the spacing between sections
+- **Colors are tokens** in `@theme`; pages contain no hex values.
+- **Each data type gets one formatter** in `src/lib/` (dates, counts,
+  plurals). Pages never format dates themselves.
+- **Tag the kit with `data-ui` attributes** so `scripts/ui-audit.mjs` can
+  measure it.
+
+While building, pages only put kit components together. A page that needs
+something new adds a prop or a component to the kit first, never a local
+copy. When a pattern shows up a second time, it moves into the kit before
+that page is done.
+
 ### Phase 2 — Convex backend
 
 `npx convex dev` (first run: logs in, creates the project, writes
@@ -140,6 +171,12 @@ nesting in `main.tsx`) and all three must agree on the literal string
 `"convex"`. The template `assets/templates/convex/auth.config.ts` is the
 backend half; `assets/templates/src/main.tsx` already nests
 `ClerkProvider → ConvexProviderWithClerk` correctly.
+
+Use `@clerk/react` (v6+), not the old `@clerk/clerk-react` (v5). On v5, the
+sign-in modal shows "This app uses an outdated version of Clerk". In v6 the
+`appearance.variables.colorText` setting is renamed to `colorForeground`.
+`convex` still installs `@clerk/clerk-react` as a peer dependency. That is
+harmless, because `convex/react-clerk` only uses it for types.
 
 ### Optional — MCP connections without manual OAuth credentials
 
@@ -206,6 +243,39 @@ checks:
 
 Never sign in on production to test. The reference also covers the
 dev → main release checks: whether Convex needs a deploy, and in what order.
+
+### Phase 7 — Consistency review (after each feature, before deploy)
+
+Follow the review in `references/ui-kit.md`:
+
+1. **Map.** Search for patterns that drifted out of the kit:
+   - components defined inside page files
+   - lists built by hand
+   - hex colors
+   - date code outside `src/lib`
+   - one-off spacing overrides
+
+   Make a table: *pattern | where it appears | how each place differs |
+   fix*.
+2. **Ask.** If the table has more than a few rows, show it to the user
+   before fixing. Some differences may be kept on purpose.
+3. **Fix in the kit**, then delete the local copies. Don't patch each page
+   separately.
+4. **Measure.** Run the audit locally, signed in with a test account:
+   ```bash
+   node <skill-dir>/scripts/ui-audit.mjs --url http://localhost:5173 --path / --path /<page> ... --shots ./audit
+   ```
+   At 1280, 375 and 320px it checks:
+   - row heights
+   - markers on the title's first line
+   - text clipped without an ellipsis
+   - horizontal overflow
+   - console errors
+
+   Show the user the screenshots.
+
+The review is done when the table is empty, or every remaining difference
+is one the user chose to keep, and the audit passes at all three widths.
 
 ## Retrofitting onto an existing app
 

@@ -42,7 +42,7 @@ npx convex env set CLERK_JWT_ISSUER_DOMAIN https://<your-issuer>.clerk.accounts.
 *inside* `ClerkProvider`, receiving Clerk's `useAuth`:
 
 ```tsx
-import { ClerkProvider, useAuth } from "@clerk/clerk-react";
+import { ClerkProvider, useAuth } from "@clerk/react";
 import { ConvexProviderWithClerk } from "convex/react-clerk";
 import { ConvexReactClient } from "convex/react";
 
@@ -66,7 +66,7 @@ authenticated, so queries would briefly run unauthenticated:
 
 ```tsx
 import { Authenticated, Unauthenticated, AuthLoading } from "convex/react";
-import { SignInButton, UserButton } from "@clerk/clerk-react";
+import { SignInButton, UserButton } from "@clerk/react";
 
 <AuthLoading>spinner…</AuthLoading>
 <Unauthenticated><SignInButton mode="modal" /></Unauthenticated>
