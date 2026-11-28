@@ -131,8 +131,14 @@ re-run and the bandwidth to push the result to every connected client.
 
 1. **A user action triggers every write**: `onClick`, `onSubmit`, or a
    confirm button. Never trigger one from render, or from a `useEffect`
-   whose dependencies include query data. Never write on each keystroke:
-   save on confirm or on blur.
+   whose dependencies include query data. Never write on each keystroke.
+   Save on confirm, on blur, or after a pause in the user's input (a
+   debounce of about 1s), so that a burst of clicks becomes one write. A
+   debounced save has three requirements:
+   - It sends any pending value when the component unmounts and on
+     `pagehide`.
+   - It ignores "not found" errors from a row a teammate deleted meanwhile.
+   - It never re-arms itself because a query result changed.
 2. **An automatic write must converge.** The one-time kind (link an account
    on first sign-in, store a profile) needs all three of these:
    - **A trigger the write itself turns off.** For example, `!linked` is
