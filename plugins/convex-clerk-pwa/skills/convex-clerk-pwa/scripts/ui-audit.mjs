@@ -87,7 +87,13 @@ try {
           const marker = [];
           const clipped = [];
           for (const row of rows) {
-            const h = row.getBoundingClientRect().height;
+            // Height inside the borders: a divide-y line between rows is not
+            // part of the row, and the first row in a list has none.
+            const s = getComputedStyle(row);
+            const h =
+              row.getBoundingClientRect().height -
+              parseFloat(s.borderTopWidth) -
+              parseFloat(s.borderBottomWidth);
             const compact = row.hasAttribute("data-compact");
             if (compact ? Math.abs(h - MIN_ROW) > 0.5 : h < MIN_ROW - 0.5)
               height.push(`${h.toFixed(1)}px${compact ? " (compact)" : ""}: "${label(row)}"`);
